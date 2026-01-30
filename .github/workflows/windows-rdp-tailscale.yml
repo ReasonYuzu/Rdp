@@ -1,0 +1,48 @@
+name: Windows RDP via Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+    - name: Enable RDP
+      shell: powershell
+      run: |
+        Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+    - name: Create RDP user
+      shell: powershell
+      run: |
+        net user rdpuser "P@ssw0rd!" /add
+        net localgroup administrators rdpuser /add
+
+    - name: Download and install Tailscale
+      shell: powershell
+      run: |
+        Invoke-WebRequest `
+          -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" `
+          -OutFile "tailscale.exe"
+        Start-Process "tailscale.exe" -ArgumentList "/quiet" -Wait
+
+    - name: Start Tailscale and authenticate
+      shell: powershell
+      env:
+        TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
+      run: |
+        & "C:\Program Files\Tailscale\tailscale.exe" up --authkey=$env:TAILSCALE_AUTHKEY
+
+    - name: Show Tailscale IP
+      shell: powershell
+      run: |
+        & "C:\Program Files\Tailscale\tailscale.exe" ip -4
+
+    - name: Keep runner alive for RDP
+      shell: powershell
+      run: |
+        Write-Host "RDP is ready. Do NOT cancel this job."
+        Start-Sleep -Seconds 21600
